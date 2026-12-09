@@ -35,29 +35,7 @@ An automated, self-hosted website defacement, uptime, and DOM integrity monitori
 
 An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. It uses headless Chromium (Playwright) to capture full-page screenshots and rendered HTML, detects visual pixel changes (Pillow + Pixelmatch), audits DOM elements (scripts, iframes, forms, links, meta tags, visible text blocks, and runtime network origins), verifies DNS IP stability and TLS expiration, and dispatches deduplicated Telegram and Email alerts.
 
----
-
-## 1. Directory Layout
-
-```text
-/opt/defacement-monitor/
-├── LICENSE                       # GNU General Public License v3.0
-├── README.md                     # Documentation
-├── cli.py                        # CLI for scans, baseline resets, & dashboard auth
-├── server.py                     # FastAPI backend + Uvicorn HTTPS web server
-├── config/
-│   ├── targets.example.json      # Sanitized configuration template
-│   └── targets.json              # Local configuration (git-ignored)
-├── core/
-│   ├── checker.py                # Playwright capture, image diff, DOM audit, DNS/TLS
-│   ├── manager.py                # Async worker pool, file locks, rolling history
-│   └── alerter.py                # Telegram & SMTP Email notification dispatcher
-├── web/
-│   └── index.html                # Two-level NOC dashboard
-└── data/                         # Auto-generated baselines, captures, diffs, status (git-ignored)
 ```
-
----
 
 ## 2. Installation (Linux / Ubuntu / Debian)
 
