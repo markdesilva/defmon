@@ -42,7 +42,7 @@ It uses headless Chromium (Playwright) to capture full-page screenshots and rend
 ```bash
 sudo mkdir -p /opt/defacement-monitor
 sudo chown -R $USER:$USER /opt/defacement-monitor
-git clone [https://github.com/markdesilva/defmon.git](https://github.com/markdesilva/defmon.git) /opt/defacement-monitor
+git clone https://github.com/markdesilva/defmon.git /opt/defacement-monitor
 cd /opt/defacement-monitor
 
 python3 -m venv .venv
