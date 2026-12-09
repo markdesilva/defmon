@@ -1,15 +1,13 @@
 # Website Defacement & HTML Integrity Monitor
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-
 > **Credits**
 > * **Initial code:** Hayden De Silva (8 Dec 2026)
 > * **Modified:** Mark De Silva & Google Gemini (9 Dec 2026)
 > * **UI, alerts, and logging:** Google Gemini
 
-An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux.
+An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. 
 
-**The initial developer (Hayden De Silva) written code was modified and enhanced by Google Gemini**. 
+The initial developer (Hayden De Silva) written code was modified and enhanced by Google Gemini.
 
 It uses headless Chromium (Playwright) to capture full-page screenshots and rendered HTML, detects visual pixel changes (Pillow + Pixelmatch), audits DOM elements (scripts, iframes, forms, links, meta tags, visible text blocks, and runtime network origins), verifies DNS IP stability and TLS expiration, and dispatches deduplicated Telegram and Email alerts.
 
@@ -32,6 +30,14 @@ It uses headless Chromium (Playwright) to capture full-page screenshots and rend
 │   └── index.html                # Two-level NOC dashboard
 └── data/                         # Auto-generated baselines, captures, diffs, status (git-ignored)# Website Defacement & HTML Integrity Monitor
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+
+> **Credits**
+> * **Initial code:** Hayden De Silva (8 Dec 2026)
+> * **Modified:** Mark De Silva & Google Gemini (9 Dec 2026)
+> * **UI, alerts, and logging:** Google Gemini
+
+An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. It uses headless Chromium (Playwright) to capture full-page screenshots and rendered HTML, detects visual pixel changes (Pillow + Pixelmatch), audits DOM elements (scripts, iframes, forms, links, meta tags, visible text blocks, and runtime network origins), verifies DNS IP stability and TLS expiration, and dispatches deduplicated Telegram and Email alerts.
 
 ```
 
@@ -42,7 +48,7 @@ It uses headless Chromium (Playwright) to capture full-page screenshots and rend
 ```bash
 sudo mkdir -p /opt/defacement-monitor
 sudo chown -R $USER:$USER /opt/defacement-monitor
-git clone https://github.com/markdesilva/defmon.git /opt/defacement-monitor
+git clone [https://github.com/YOUR_USERNAME/defacement-monitor.git](https://github.com/YOUR_USERNAME/defacement-monitor.git) /opt/defacement-monitor
 cd /opt/defacement-monitor
 
 python3 -m venv .venv
@@ -360,9 +366,9 @@ Changes take effect immediately on the next HTTP/HTTPS request without needing t
 
 ## 8. Alerting & Deduplication Behavior
 
-* **In-Run Verification (`retry_attempts` & `retry_delay_sec`):** Clean pages pass on the first check with zero extra delay. If a page fails on its initial attempt (visual diff > threshold, modified HTML/JS manifest, HTTP error, or DNS IP change), the monitor automatically re-verifies that page up to `retry_attempts` times (default: `3`) with a `retry_delay_sec` pause (default: `10` seconds) between attempts within the same scan run. If a transient CDN/WAF glitch recovers on a retry, the page is marked `OK` and no alert is sent.
-* **Alert Dispatch & Deduplication:** Only if a page fails all configured retry attempts in a run does its status transition to `ALERT`, sending **1 Telegram message** and **1 Email** (with visual diff PNGs attached) for that site.
-* **Post-Alert Muting:** Further notifications for flagged pages are suppressed (`"alert_sent": true`) across subsequent scans until you approve or re-initialize the baseline via the Web Dashboard or CLI.
+* In-Run Verification (retry_attempts & retry_delay_sec): Clean pages pass on the first check with zero extra delay. If a page fails on its initial attempt (visual diff > threshold, modified HTML/JS manifest, HTTP error, or DNS IP change), the monitor automatically re-verifies that page up to retry_attempts times (default: 3) with a retry_delay_sec pause (default: 10 seconds) between attempts within the same scan run. If a transient CDN/WAF glitch recovers on a retry, the page is marked OK and no alert is sent.
+* Alert Dispatch & Deduplication: Only if a page fails all configured retry attempts in a run does its status transition to ALERT, sending 1 Telegram message and 1 Email (with visual diff PNGs attached) for that site.
+* Post-Alert Muting: Further notifications for flagged pages are suppressed ("alert_sent": true) across subsequent scans until you approve or re-initialize the baseline via the Web Dashboard or CLI.
 
 ---
 
@@ -474,41 +480,3 @@ tail -f /var/log/defacement-monitor.log
 ## 10. License
 
 This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
-
-## 11. Screenshots
-
-**Dashboard Home**
-
-<img width="945" height="904" alt="Screenshot 2026-12-09 184429" src="https://github.com/user-attachments/assets/38674290-6692-4091-b46e-c09bfb76a8f6" />
-
-
-**Site Card Drill Down**
-
-<img width="435" height="531" alt="Screenshot 2026-12-09 183834" src="https://github.com/user-attachments/assets/54fc89a6-57e3-42ad-b677-fe76cfcf77cb" />
-
-
-**Site Card Drill Down Manifest View**
-
-<img width="431" height="531" alt="Screenshot 2026-12-09 183848" src="https://github.com/user-attachments/assets/2a8cb802-db16-48fe-a3e8-cca8418e1e66" />
-
-
-**Site Card Informing Users New Pages Require Initialization**
-
-<img width="636" height="348" alt="Screenshot 2026-12-09 184212" src="https://github.com/user-attachments/assets/a5517914-e5bc-48ee-b83d-16ee880878af" />
-
-
-**Site Card Drill Down With New Pages Added After Initialization**
-
-<img width="930" height="740" alt="Screenshot 2026-12-09 184303" src="https://github.com/user-attachments/assets/37f63d8e-2519-4275-a7f1-d21bd91bd2a8" />
-
-
-**Site Change Alerts** 
-
-<img width="940" height="910" alt="Screenshot 2026-12-09 185922" src="https://github.com/user-attachments/assets/b988ea6d-19bb-4a28-bab6-17bb9918a6a3" />
-
-
-**Site Card Drill Down Showing Diff For Alerts**
-
-<img width="940" height="893" alt="Screenshot 2026-12-09 185953" src="https://github.com/user-attachments/assets/2da0e762-fc90-46f8-a870-1ad6afc0815b" />
-
-
