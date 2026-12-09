@@ -86,7 +86,14 @@ Edit `/opt/defacement-monitor/config/targets.json` to configure HTTPS/SSL, monit
   "visual_diff_threshold_pct": 0.5,
   "concurrency": 5,
   "global_ignore_manifest_patterns": [
-    "^\\[SCRIPT-EXT\\].*src=/_Incapsula_Resource"
+    "^\\[SCRIPT-EXT\\].*src=/_Incapsula_Resource",
+    "^\\[LINK-REL\\]\\s+rel=https://api\\.w\\.org/",
+    "^\\[LINK-REL\\]\\s+rel=alternate\\s+href=.*/wp-json/",
+    "^\\[LINK-REL\\]\\s+rel=(EditURI|wlwmanifest|pingback|shortlink)\\b",
+    "^\\[SCRIPT-INL\\]\\s+type=application/json\\s+sha256=[0-9a-f]+\\s+\\|\\s+\\{\"baseUrl\":\"https://s\\.w\\.org/images/core/emoji/",
+    "^\\[SCRIPT-INL\\]\\s+type=module\\s+sha256=[0-9a-f]+\\s+\\|\\s+/\\*! This file is auto-generated \\*/ var e=\"script#wp-emoji-settings\"",
+    "^\\[SCRIPT-INL\\]\\s+type=speculationrules\\s+sha256=[0-9a-f]+\\s+\\|\\s+\\{\"prefetch\":\\[\\{\"source\":\"document\"",
+    "^\\[META\\]\\s+name=generator\\s+content=\"WordPress"
   ],
   "server": {
     "host": "0.0.0.0",
@@ -125,10 +132,7 @@ Edit `/opt/defacement-monitor/config/targets.json` to configure HTTPS/SSL, monit
         "#live-chat",
         "[data-timestamp]"
       ],
-      "ignore_manifest_patterns": [
-        "^\\[LINK-REL\\]\\s+rel=https://api\\.w\\.org/",
-        "^\\[LINK-REL\\]\\s+rel=alternate\\s+href=.*/wp-json/"
-      ],
+      "ignore_manifest_patterns": [],
       "pages": [
         { "path": "/", "title": "Home" },
         { "path": "/about-us", "title": "About Us" }
