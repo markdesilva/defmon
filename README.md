@@ -84,6 +84,8 @@ Edit `/opt/defacement-monitor/config/targets.json` to configure HTTPS/SSL, monit
 ```json
 {
   "visual_diff_threshold_pct": 0.5,
+  "retry_attempts": 3,
+  "retry_delay_sec": 10,
   "concurrency": 5,
   "global_ignore_manifest_patterns": [
     "^\\[SCRIPT-EXT\\].*src=/_Incapsula_Resource",
@@ -358,8 +360,9 @@ Changes take effect immediately on the next HTTP/HTTPS request without needing t
 
 ## 8. Alerting & Deduplication Behavior
 
-* When any page transitions from `OK` to `ALERT` (visual diff > threshold, modified HTML/JS manifest, HTTP error, or DNS IP change), the system sends **1 Telegram message** and **1 Email** (with visual diff PNGs attached) for that site.
-* Further notifications for flagged pages are suppressed (`"alert_sent": true`) across subsequent scans until you approve or re-initialize the baseline via the Web Dashboard or CLI.
+* **In-Run Verification (`retry_attempts` & `retry_delay_sec`):** Clean pages pass on the first check with zero extra delay. If a page fails on its initial attempt (visual diff > threshold, modified HTML/JS manifest, HTTP error, or DNS IP change), the monitor automatically re-verifies that page up to `retry_attempts` times (default: `3`) with a `retry_delay_sec` pause (default: `10` seconds) between attempts within the same scan run. If a transient CDN/WAF glitch recovers on a retry, the page is marked `OK` and no alert is sent.
+* **Alert Dispatch & Deduplication:** Only if a page fails all configured retry attempts in a run does its status transition to `ALERT`, sending **1 Telegram message** and **1 Email** (with visual diff PNGs attached) for that site.
+* **Post-Alert Muting:** Further notifications for flagged pages are suppressed (`"alert_sent": true`) across subsequent scans until you approve or re-initialize the baseline via the Web Dashboard or CLI.
 
 ---
 
