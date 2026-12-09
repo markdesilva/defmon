@@ -45,8 +45,6 @@ sudo chown -R $USER:$USER /opt/defacement-monitor
 git clone https://github.com/markdesilva/defmon.git /opt/defacement-monitor
 cd /opt/defacement-monitor
 
-apt install python3.10-venv
-
 python3 -m venv .venv
 source .venv/bin/activate
 ```
