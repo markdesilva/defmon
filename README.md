@@ -1,11 +1,17 @@
 # Website Defacement & HTML Integrity Monitor
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+
 > **Credits**
 > * **Initial code:** Hayden De Silva (8 Dec 2026)
 > * **Modified:** Mark De Silva & Google Gemini (9 Dec 2026)
 > * **UI, alerts, and logging:** Google Gemini
 
-An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. It uses headless Chromium (Playwright) to capture full-page screenshots and rendered HTML, detects visual pixel changes (Pillow + Pixelmatch), audits DOM elements (scripts, iframes, forms, links, meta tags, visible text blocks, and runtime network origins), verifies DNS IP stability and TLS expiration, and dispatches deduplicated Telegram and Email alerts.
+An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux.
+
+**The initial developer (Hayden De Silva) written code was modified and enhanced by Google Gemini**. 
+
+It uses headless Chromium (Playwright) to capture full-page screenshots and rendered HTML, detects visual pixel changes (Pillow + Pixelmatch), audits DOM elements (scripts, iframes, forms, links, meta tags, visible text blocks, and runtime network origins), verifies DNS IP stability and TLS expiration, and dispatches deduplicated Telegram and Email alerts.
 
 ---
 
@@ -26,14 +32,6 @@ An automated, self-hosted website defacement, uptime, and DOM integrity monitori
 │   └── index.html                # Two-level NOC dashboard
 └── data/                         # Auto-generated baselines, captures, diffs, status (git-ignored)# Website Defacement & HTML Integrity Monitor
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-
-> **Credits**
-> * **Initial code:** Hayden De Silva (8 Dec 2026)
-> * **Modified:** Mark De Silva & Google Gemini (9 Dec 2026)
-> * **UI, alerts, and logging:** Google Gemini
-
-An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. It uses headless Chromium (Playwright) to capture full-page screenshots and rendered HTML, detects visual pixel changes (Pillow + Pixelmatch), audits DOM elements (scripts, iframes, forms, links, meta tags, visible text blocks, and runtime network origins), verifies DNS IP stability and TLS expiration, and dispatches deduplicated Telegram and Email alerts.
 
 ```
 
@@ -44,7 +42,7 @@ An automated, self-hosted website defacement, uptime, and DOM integrity monitori
 ```bash
 sudo mkdir -p /opt/defacement-monitor
 sudo chown -R $USER:$USER /opt/defacement-monitor
-git clone [https://github.com/YOUR_USERNAME/defacement-monitor.git](https://github.com/YOUR_USERNAME/defacement-monitor.git) /opt/defacement-monitor
+git clone [https://github.com/markdesilva/defmon.git](https://github.com/markdesilva/defmon.git) /opt/defacement-monitor
 cd /opt/defacement-monitor
 
 python3 -m venv .venv
