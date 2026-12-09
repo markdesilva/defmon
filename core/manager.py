@@ -26,6 +26,8 @@ LOCK_PATH = DATA_DIR / ".monitor.lock"
 
 MAX_HISTORY = 60
 DEFAULT_CONCURRENCY = 5
+DEFAULT_RETRY_ATTEMPTS = 3
+DEFAULT_RETRY_DELAY_SEC = 10
 
 for d in (BASELINE_DIR, CURRENT_DIR, DIFFS_DIR):
     d.mkdir(parents=True, exist_ok=True)
@@ -104,6 +106,8 @@ async def _run_checks_async(
 ) -> dict:
     cfg = load_config()
     threshold_pct = cfg.get("visual_diff_threshold_pct", 0.5)
+    retry_attempts = max(1, int(cfg.get("retry_attempts", DEFAULT_RETRY_ATTEMPTS)))
+    retry_delay_sec = max(0.0, float(cfg.get("retry_delay_sec", DEFAULT_RETRY_DELAY_SEC)))
     concurrency = cfg.get("concurrency", DEFAULT_CONCURRENCY)
     global_ignore_patterns = cfg.get("global_ignore_manifest_patterns", [])
 
@@ -166,50 +170,73 @@ async def _run_checks_async(
             base_manifest = BASELINE_DIR / f"{slug}.manifest.txt"
             diff_png = DIFFS_DIR / f"{slug}_diff.png"
 
-            async with sem:
-                http_status, latency_ms, html_kb = await capture_page_async(
-                    browser, full_url, ignore_selectors, curr_png, curr_html
-                )
+            max_tries = 1 if force_baseline else retry_attempts
+            http_status = 0
+            latency_ms = 0
+            html_kb = 0.0
+            diff_pct = 100.0
+            code_diff = ""
+            code_ok = False
+            ip_ok = False
+            asset_counts = prev.get("asset_counts", {"scripts": 0, "iframes": 0, "forms": 0, "links": 0})
+            status = "ALERT"
+            is_new_baseline = False
 
-            if http_status > 0 and curr_html.exists():
-                raw_html = curr_html.read_text(encoding="utf-8")
-                manifest_txt, asset_counts = await asyncio.to_thread(
-                    extract_security_manifest, raw_html, None, curr_html, site_ignore_patterns
-                )
-                curr_manifest.write_text(manifest_txt, encoding="utf-8")
+            for attempt in range(1, max_tries + 1):
+                if attempt > 1:
+                    if retry_delay_sec > 0:
+                        await asyncio.sleep(retry_delay_sec)
+                    # Re-check DNS telemetry on retry in case of a transient DNS blip
+                    net_info = await asyncio.to_thread(get_network_telemetry, base_url)
+                    if not prev.get("baseline_ip"):
+                        baseline_ip = net_info["resolved_ip"]
 
-                is_new_baseline = False
-                if force_baseline or not base_png.exists() or not base_manifest.exists():
-                    shutil.copy2(curr_png, base_png)
-                    shutil.copy2(curr_manifest, base_manifest)
-                    if curr_origins.exists():
-                        shutil.copy2(curr_origins, base_origins)
-                    baseline_ip = net_info["resolved_ip"]
-                    alert_sent = False
-                    is_new_baseline = True
+                async with sem:
+                    http_status, latency_ms, html_kb = await capture_page_async(
+                        browser, full_url, ignore_selectors, curr_png, curr_html
+                    )
 
-                diff_pct = await asyncio.to_thread(
-                    compare_images, base_png, curr_png, diff_png
-                )
-                base_lines = base_manifest.read_text(encoding="utf-8").splitlines(keepends=True)
-                curr_lines = manifest_txt.splitlines(keepends=True)
-                code_diff = "".join(difflib.unified_diff(
-                    base_lines, curr_lines, fromfile="baseline", tofile="current", n=1
-                ))
+                if http_status > 0 and curr_html.exists():
+                    raw_html = curr_html.read_text(encoding="utf-8")
+                    manifest_txt, asset_counts = await asyncio.to_thread(
+                        extract_security_manifest, raw_html, None, curr_html, site_ignore_patterns
+                    )
+                    curr_manifest.write_text(manifest_txt, encoding="utf-8")
 
-                visual_ok = diff_pct <= threshold_pct
-                code_ok = (code_diff == "")
-                http_ok = (200 <= http_status < 400)
-                ip_ok = (net_info["resolved_ip"] == baseline_ip)
-                status = "OK" if (visual_ok and code_ok and http_ok and ip_ok) else "ALERT"
-            else:
-                diff_pct = 100.0
-                code_diff = ""
-                code_ok = False
-                ip_ok = False
-                asset_counts = prev.get("asset_counts", {"scripts": 0, "iframes": 0, "forms": 0, "links": 0})
-                status = "ALERT"
-                is_new_baseline = False
+                    if force_baseline or not base_png.exists() or not base_manifest.exists():
+                        shutil.copy2(curr_png, base_png)
+                        shutil.copy2(curr_manifest, base_manifest)
+                        if curr_origins.exists():
+                            shutil.copy2(curr_origins, base_origins)
+                        baseline_ip = net_info["resolved_ip"]
+                        alert_sent = False
+                        is_new_baseline = True
+
+                    diff_pct = await asyncio.to_thread(
+                        compare_images, base_png, curr_png, diff_png
+                    )
+                    base_lines = base_manifest.read_text(encoding="utf-8").splitlines(keepends=True)
+                    curr_lines = manifest_txt.splitlines(keepends=True)
+                    code_diff = "".join(difflib.unified_diff(
+                        base_lines, curr_lines, fromfile="baseline", tofile="current", n=1
+                    ))
+
+                    visual_ok = diff_pct <= threshold_pct
+                    code_ok = (code_diff == "")
+                    http_ok = (200 <= http_status < 400)
+                    ip_ok = (net_info["resolved_ip"] == baseline_ip)
+                    status = "OK" if (visual_ok and code_ok and http_ok and ip_ok) else "ALERT"
+                else:
+                    diff_pct = 100.0
+                    code_diff = ""
+                    code_ok = False
+                    ip_ok = False
+                    asset_counts = prev.get("asset_counts", {"scripts": 0, "iframes": 0, "forms": 0, "links": 0})
+                    status = "ALERT"
+
+                # Stop retrying immediately as soon as a check succeeds
+                if status == "OK":
+                    break
 
             history.append({"ts": now_iso, "status": status, "ms": latency_ms})
             history = history[-MAX_HISTORY:]
