@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Defacement & Uptime NOC Monitor</title>
+  <style>
+    :root {
+      --bg: #090d16; --panel: #111827; --panel-alt: #161f33; --border: #263147;
+      --text: #f1f5f9; --muted: #8b9bb4; --ok: #10b981; --warn: #f59e0b; --alert: #ef4444; --pending: #64748b; --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 14px 18px; font-size: 13px; }
+
+    /* Top Proxmox-style NOC Header Bar */
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; margin-bottom: 14px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .pulse-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .pulse-dot.ALERT { background: var(--alert); box-shadow: 0 0 8px var(--alert); }
+    .pulse-dot.PENDING { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button {
+      background: #1e293b; color: var(--text); border: 1px solid #334155;
+      padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: #2d3b52; border-color: #475569; }
+    button.primary { background: var(--accent); border-color: var(--accent); }
+    button.primary:hover { background: #2563eb; }
+    button.init { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.55); color: #6ee7b7; }
+    button.init:hover { background: rgba(16, 185, 129, 0.3); }
+    button.warn { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    button.warn:hover { background: rgba(239, 68, 68, 0.28); }
+
+    /* Global KPI Ribbon */
+    .kpi-ribbon { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi-box { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+    .kpi-box .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+    .kpi-box .val { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    @media (max-width: 960px) { .kpi-ribbon { grid-template-columns: repeat(3, 1fr); } }
+
+    /* Uptime Kuma Heartbeat Pills */
+    .hb-bar { display: flex; align-items: center; gap: 3px; height: 18px; }
+    .hb-tick { flex: 1; height: 100%; border-radius: 2px; background: #1e293b; min-width: 4px; max-width: 8px; transition: transform 0.1s; }
+    .hb-tick:hover { transform: scaleY(1.25); }
+    .hb-tick.OK { background: var(--ok); }
+    .hb-tick.ALERT { background: var(--alert); }
+
+    /* Sparkline SVG Container */
+    .spark-wrap { background: #070b12; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
+    .spark-header { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+
+    /* Empty / Pending Thumbnail Placeholder */
+    .no-thumb {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      background: repeating-linear-gradient(45deg, #070b12, #070b12 10px, #0c121e 10px, #0c121e 20px);
+      color: var(--muted); font-size: 11px; text-align: center; padding: 12px;
+    }
+
+    /* LEVEL 1: Dense Site Overview Cards */
+    .site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(540px, 1fr)); gap: 14px; }
+    @media (max-width: 600px) { .site-grid { grid-template-columns: 1fr; } }
+
+    .site-card {
+      background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--ok);
+      border-radius: 6px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 12px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .site-card:hover { background: var(--panel-alt); border-color: var(--accent); }
+    .site-card.ALERT { border-left-color: var(--alert); border-color: rgba(239, 68, 68, 0.45); }
+    .site-card.PENDING { border-left-color: var(--warn); border-style: dashed; }
+
+    .site-top { display: grid; grid-template-columns: 170px 1fr; gap: 14px; }
+    .site-thumb { width: 170px; height: 112px; object-fit: cover; object-position: top; border-radius: 4px; border: 1px solid var(--border); background: #020617; }
+    .site-meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #0b101b; padding: 8px 10px; border-radius: 4px; border: 1px solid #1e293b; }
+    .site-meta-grid span { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .site-meta-grid strong { font-size: 13px; font-variant-numeric: tabular-nums; }
+
+    /* LEVEL 2: Dense Page Cards */
+    .page-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(390px, 1fr)); gap: 14px; }
+    .page-card {
+      background: var(--panel); border: 1px solid var(--border); border-top: 3px solid var(--ok);
+      border-radius: 6px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .page-card.ALERT { border-top-color: var(--alert); border-color: rgba(239, 68, 68, 0.5); }
+    .page-card.PENDING { border-top-color: var(--warn); border-style: dashed; }
+    .viewport { width: 100%; height: 185px; background: #020617; border-bottom: 1px solid var(--border); position: relative; }
+    .thumb { width: 100%; height: 100%; object-fit: cover; object-position: top; cursor: zoom-in; display: block; }
+    .manifest-pane { display: none; width: 100%; height: 100%; overflow: auto; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.4; color: #cbd5e1; white-space: pre; }
+    .p-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pill { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; font-family: ui-monospace, monospace; }
+    .pill.OK { background: rgba(16, 185, 129, 0.16); color: var(--ok); }
+    .pill.ALERT { background: rgba(239, 68, 68, 0.18); color: var(--alert); }
+    .pill.PENDING { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
+    .pill.INFO { background: rgba(59, 130, 246, 0.16); color: #93c5fd; }
+    .tabs { display: flex; gap: 4px; }
+    .tabs button { flex: 1; padding: 4px 6px; font-size: 11px; }
+    .tabs button.active { background: var(--accent); border-color: var(--accent); }
+    .stat-table { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: #0b101b; padding: 8px; border-radius: 4px; border: 1px solid #1e293b; }
+    .stat-table span { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .stat-table strong { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .asset-strip { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); background: #0b101b; padding: 5px 8px; border-radius: 4px; font-family: ui-monospace, monospace; }
+    pre.diff-box { background: #05080f; color: #fca5a5; padding: 8px; border-radius: 4px; border: 1px solid rgba(239,68,68,0.3); font-size: 11px; overflow-x: auto; margin: 0; max-height: 120px; }
+    .card-footer { display: flex; gap: 6px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); }
+    .card-footer button { flex: 1; font-size: 11px; }
+    #banner { display: none; background: #1e3a8a; color: #dbeafe; padding: 8px 12px; border-radius: 4px; margin-bottom: 12px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="brand" onclick="navigateSite(null)">
+        <span id="global-dot" class="pulse-dot"></span>
+        <span>DEFACEMENT &amp; UPTIME NOC</span>
+      </div>
+      <span id="last-run" style="color:var(--muted); font-size:12px;">Syncing...</span>
+    </div>
+    <div class="toolbar" id="toolbar"></div>
+  </div>
+
+  <div id="banner"></div>
+  <div id="kpi-strip" class="kpi-ribbon"></div>
+  <div id="app"></div>
+
+  <script>
+    let latestState = { last_run: null, pages: [] };
+
+    function escAttr(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    }
+
+    function getSelectedSite() {
+      return new URLSearchParams(window.location.hash.replace(/^#/, '')).get('site');
+    }
+    function navigateSite(siteId) {
+      if (siteId) window.location.hash = `site=${encodeURIComponent(siteId)}`;
+      else {
+        history.pushState('', document.title, window.location.pathname + window.location.search);
+        render(latestState);
+      }
+    }
+    window.addEventListener('hashchange', () => render(latestState));
+
+    function showBanner(msg) { const b = document.getElementById('banner'); b.textContent = msg; b.style.display = 'block'; }
+    function hideBanner() { document.getElementById('banner').style.display = 'none'; }
+
+    function buildHeartbeatBar(history = []) {
+      const slots = 60;
+      const padded = Array(Math.max(0, slots - history.length)).fill(null).concat(history.slice(-slots));
+      return `<div class="hb-bar" title="Last ${history.length} check intervals">${padded.map(h => {
+        if (!h) return `<div class="hb-tick" title="No check data yet"></div>`;
+        return `<div class="hb-tick ${h.status}" title="${h.ts} | ${h.status} | ${h.ms}ms"></div>`;
+      }).join('')}</div>`;
+    }
+
+    function buildSparkline(history = []) {
+      const points = history.slice(-60).map(h => h.ms || 0);
+      if (points.length < 2) {
+        const label = points.length === 1 ? `${points[0]} ms` : '—';
+        const sub = points.length === 1 ? 'Collecting trend samples...' : 'Awaiting initial baseline capture';
+        return `<div class="spark-wrap"><div class="spark-header"><span>Response Latency</span><strong>${label}</strong></div><div style="height:26px;display:flex;align-items:center;color:var(--muted);font-size:11px;">${sub}</div></div>`;
+      }
+      const max = Math.max(...points, 100);
+      const avg = Math.round(points.reduce((a, b) => a + b, 0) / points.length);
+      const w = 260, h = 28;
+      const coords = points.map((val, i) => {
+        const x = (i / (points.length - 1)) * w;
+        const y = h - ((val / max) * (h - 4)) - 2;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const area = `0,${h} ${coords} ${w},${h}`;
+
+      return `
+        <div class="spark-wrap">
+          <div class="spark-header">
+            <span>Latency (Cur / Avg / Peak)</span>
+            <strong style="color:#93c5fd">${points[points.length - 1]}ms / ${avg}ms / ${max}ms</strong>
+          </div>
+          <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none" style="display:block;">
+            <polygon points="${area}" fill="rgba(59, 130, 246, 0.18)" />
+            <polyline points="${coords}" fill="none" stroke="#3b82f6" stroke-width="1.8" />
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderKpis(pages) {
+      const activePages = pages.filter(p => p.status !== 'PENDING');
+      const alerts = activePages.filter(p => p.status === 'ALERT').length;
+      const pendingCount = pages.filter(p => p.status === 'PENDING').length;
+
+      const dot = document.getElementById('global-dot');
+      dot.className = 'pulse-dot' + (alerts > 0 ? ' ALERT' : pendingCount > 0 ? ' PENDING' : '');
+
+      const avgUptime = activePages.length
+        ? (activePages.reduce((s, p) => s + (p.uptime_pct ?? 100), 0) / activePages.length).toFixed(1) + '%'
+        : '—';
+      const avgLatency = activePages.length
+        ? Math.round(activePages.reduce((s, p) => s + (p.latency_ms || 0), 0) / activePages.length) + ' ms'
+        : '—';
+      const sslDays = activePages.map(p => p.ssl_days_left).filter(d => d !== null && d !== undefined);
+      const minSsl = sslDays.length ? Math.min(...sslDays) : null;
+      const codeFails = activePages.filter(p => p.code_intact === false).length;
+
+      document.getElementById('kpi-strip').innerHTML = `
+        <div class="kpi-box"><div class="lbl">Configured Endpoints</div><div class="val">${pages.length} <span style="font-size:12px;color:var(--muted);font-weight:400;">(${pendingCount} uninit)</span></div></div>
+        <div class="kpi-box"><div class="lbl">Active Alerts</div><div class="val" style="color:${alerts ? 'var(--alert)' : 'var(--ok)'}">${alerts}</div></div>
+        <div class="kpi-box"><div class="lbl">Rolling Uptime</div><div class="val" style="color:${activePages.length ? 'var(--ok)' : 'var(--muted)'}">${avgUptime}</div></div>
+        <div class="kpi-box"><div class="lbl">Avg Render Latency</div><div class="val">${avgLatency}</div></div>
+        <div class="kpi-box"><div class="lbl">DOM / JS Anomalies</div><div class="val" style="color:${codeFails ? 'var(--alert)' : activePages.length ? 'var(--ok)' : 'var(--muted)'}">${activePages.length ? codeFails : '—'}</div></div>
+        <div class="kpi-box"><div class="lbl">Nearest TLS Expiry</div><div class="val" style="color:${minSsl !== null && minSsl < 14 ? 'var(--warn)' : 'var(--text)'}">${minSsl !== null ? minSsl + 'd' : '—'}</div></div>
+      `;
+    }
+
+    function render(data) {
+      latestState = data;
+      document.getElementById('last-run').textContent = data.last_run ? `Last Scan: ${data.last_run}` : 'Awaiting initial baseline scan';
+      const pages = data.pages || [];
+      const selectedSite = getSelectedSite();
+
+      renderKpis(selectedSite ? pages.filter(p => p.site_id === selectedSite) : pages);
+
+      if (selectedSite) renderSiteDetail(selectedSite, pages);
+      else renderSiteOverview(pages);
+    }
+
+    // LEVEL 1: Site Overview Cards
+    function renderSiteOverview(pages) {
+      document.getElementById('toolbar').innerHTML = `
+        <button class="primary" onclick="triggerScan({})">Run Full Scan</button>
+        <button class="warn" onclick="resetBaseline({ recapture: true }, 'ALL configured sites')">Init / Reset All Baselines</button>
+      `;
+
+      const app = document.getElementById('app');
+      if (!pages.length) {
+        app.innerHTML = `<p style="color:var(--muted);">No sites configured in <code>config/targets.json</code>.</p>`;
+        return;
+      }
+
+      const map = new Map();
+      for (const p of pages) {
+        if (!map.has(p.site_id)) map.set(p.site_id, []);
+        map.get(p.site_id).push(p);
+      }
+
+      const ts = Date.now();
+      let html = '<div class="site-grid">';
+
+      for (const [siteId, sitePages] of map.entries()) {
+        const safeSiteId = escAttr(siteId);
+        const activePages = sitePages.filter(p => p.status !== 'PENDING');
+        const alerts = activePages.filter(p => p.status === 'ALERT');
+        const isAllPending = activePages.length === 0;
+        const hasPartialPending = activePages.length > 0 && activePages.length < sitePages.length;
+        const status = alerts.length ? 'ALERT' : isAllPending ? 'PENDING' : 'OK';
+
+        const first = sitePages[0];
+        const baseUrl = new URL(first.url).origin;
+
+        if (isAllPending) {
+          // Uninitialized Site Card: clean layout with zero stats and primary Init button
+          html += `
+            <div class="site-card PENDING" onclick="navigateSite('${safeSiteId}')">
+              <div class="row">
+                <div>
+                  <div style="font-size:16px; font-weight:700;">${siteId.toUpperCase()} <span style="color:var(--muted); font-weight:400; font-size:13px;">(${baseUrl})</span></div>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <span class="pill INFO">${sitePages.length} Pages</span>
+                  <span class="pill PENDING">NOT INITIALIZED</span>
+                </div>
+              </div>
+
+              <div class="site-top">
+                <div class="site-thumb no-thumb">
+                  <strong style="color:#cbd5e1;">No Baseline Yet</strong>
+                  <span>${sitePages.length} configured page(s) ready for capture</span>
+                </div>
+                <div style="display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+                  <div class="site-meta-grid">
+                    <div><span>Endpoints</span><strong>0 / ${sitePages.length} Init</strong></div>
+                    <div><span>Uptime</span><strong style="color:var(--muted)">—</strong></div>
+                    <div><span>Avg Ping</span><strong style="color:var(--muted)">—</strong></div>
+                    <div><span>Peak Diff</span><strong style="color:var(--muted)">—</strong></div>
+                    <div><span>DNS / IP</span><strong style="color:var(--muted)">—</strong></div>
+                    <div><span>JS / DOM</span><strong style="color:var(--muted)">—</strong></div>
+                  </div>
+                  ${buildSparkline([])}
+                </div>
+              </div>
+
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:4px;">
+                  <span>Site Heartbeat History (0 checks)</span>
+                  <span>Click card to view ${sitePages.length} configured pages &rarr;</span>
+                </div>
+                ${buildHeartbeatBar([])}
+              </div>
+
+              <div class="row" style="padding-top:6px; border-top:1px solid var(--border);" onclick="event.stopPropagation()">
+                <span style="font-size:11px; color:var(--warn);">Baseline capture required before monitoring begins</span>
+                <div style="display:flex; gap:6px;">
+                  <button class="init" onclick="triggerScan({ site_id: '${safeSiteId}', recapture: true })">Initialize Site Baseline</button>
+                </div>
+              </div>
+            </div>
+          `;
+          continue;
+        }
+
+        // Initialized Site Card
+        const sample = activePages[0];
+        const ip = sample.resolved_ip || 'N/A';
+        const ipOk = activePages.every(p => p.ip_intact !== false);
+        const ssl = sample.ssl_days_left;
+        const avgMs = Math.round(activePages.reduce((s, p) => s + (p.latency_ms || 0), 0) / activePages.length);
+        const uptime = (activePages.reduce((s, p) => s + (p.uptime_pct ?? 100), 0) / activePages.length).toFixed(1);
+        const maxDiff = Math.max(...activePages.map(p => p.visual_diff_pct || 0));
+
+        const tickCount = Math.max(...activePages.map(p => (p.history || []).length), 0);
+        const siteHistory = [];
+        for (let i = 0; i < tickCount; i++) {
+          const slice = activePages.map(p => (p.history || [])[i]).filter(Boolean);
+          const anyAlert = slice.some(x => x.status === 'ALERT');
+          const meanMs = Math.round(slice.reduce((a, b) => a + b.ms, 0) / slice.length);
+          siteHistory.push({ ts: slice[0].ts, status: anyAlert ? 'ALERT' : 'OK', ms: meanMs });
+        }
+
+        const previewPage = alerts[0] || sample;
+        const previewImg = (status === 'ALERT' && previewPage.visual_diff_pct > previewPage.threshold_pct)
+          ? previewPage.images.diff : previewPage.images.current;
+
+        html += `
+          <div class="site-card ${status}" onclick="navigateSite('${safeSiteId}')">
+            <div class="row">
+              <div style="min-width:0;">
+                <div style="font-size:16px; font-weight:700; line-height:1.25;">${siteId.toUpperCase()}</div>
+                <div style="color:var(--muted); font-weight:400; font-size:12px; margin-top:2px; font-family:ui-monospace, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${baseUrl}</div>
+              </div>
+              <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+                <span class="pill INFO">IP: ${ip}</span>
+                ${ssl !== null && ssl !== undefined ? `<span class="pill ${ssl < 14 ? 'ALERT' : 'OK'}">TLS: ${ssl}d</span>` : ''}
+                <span class="pill ${status}">${status}</span>
+              </div>
+            </div>
+
+            <div class="site-top">
+              <img class="site-thumb" src="${previewImg}?t=${ts}" alt="${safeSiteId}" />
+              <div style="display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+                <div class="site-meta-grid">
+                  <div><span>Endpoints</span><strong>${activePages.length - alerts.length}/${sitePages.length} UP</strong></div>
+                  <div><span>Uptime</span><strong style="color:var(--ok)">${uptime}%</strong></div>
+                  <div><span>Avg Ping</span><strong>${avgMs} ms</strong></div>
+                  <div><span>Peak Diff</span><strong>${maxDiff}%</strong></div>
+                  <div><span>DNS / IP</span><strong style="color:${ipOk ? 'var(--ok)' : 'var(--alert)'}">${ipOk ? 'Matched' : 'Changed'}</strong></div>
+                  <div><span>JS / DOM</span><strong style="color:${activePages.every(p => p.code_intact) ? 'var(--ok)' : 'var(--alert)'}">${activePages.every(p => p.code_intact) ? 'Clean' : 'Alert'}</strong></div>
+                </div>
+                ${buildSparkline(siteHistory)}
+              </div>
+            </div>
+
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:4px;">
+                <span>Site Heartbeat History (${siteHistory.length} checks)</span>
+                <span>Click card to drill into ${sitePages.length} pages &rarr;</span>
+              </div>
+              ${buildHeartbeatBar(siteHistory)}
+            </div>
+
+            <div class="row" style="padding-top:6px; border-top:1px solid var(--border);" onclick="event.stopPropagation()">
+              <span style="font-size:11px; color:${alerts.length ? '#fca5a5' : hasPartialPending ? 'var(--warn)' : 'var(--muted)'};">
+                ${alerts.length ? 'Alerted: ' + alerts.map(a => a.title).join(', ') : hasPartialPending ? 'Some newly added pages await baseline' : 'All baselines verified'}
+              </span>
+              <div style="display:flex; gap:6px;">
+                <button onclick="triggerScan({ site_id: '${safeSiteId}' })">Scan Site</button>
+                <button class="warn" onclick="resetBaseline({ site_id: '${safeSiteId}' }, '${safeSiteId}')">Approve Site</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      html += '</div>';
+      app.innerHTML = html;
+    }
+
+    // LEVEL 2: Dense Page Detail Cards
+    function renderSiteDetail(siteId, allPages) {
+      const safeSiteId = escAttr(siteId);
+      const pages = allPages.filter(p => p.site_id === siteId);
+      const hasPending = pages.some(p => p.status === 'PENDING');
+
+      document.getElementById('toolbar').innerHTML = `
+        <button onclick="navigateSite(null)">&larr; All Sites</button>
+        <button class="primary" onclick="triggerScan({ site_id: '${safeSiteId}' })">Scan ${siteId}</button>
+        ${hasPending
+          ? `<button class="init" onclick="triggerScan({ site_id: '${safeSiteId}', recapture: true })">Init All Site Baselines</button>`
+          : `<button class="warn" onclick="resetBaseline({ site_id: '${safeSiteId}' }, '${safeSiteId}')">Approve Site Baseline</button>`}
+      `;
+
+      const app = document.getElementById('app');
+      const ts = Date.now();
+      const cards = pages.map((p, idx) => {
+        const safeSlug = escAttr(p.slug);
+        const safeTitle = escAttr(p.title);
+
+        if (p.status === 'PENDING') {
+          return `
+            <div class="page-card PENDING">
+              <div class="viewport no-thumb">
+                <strong style="color:#cbd5e1; font-size:13px;">No Baseline Captured</strong>
+                <span>${p.url}</span>
+              </div>
+              <div class="p-body">
+                <div class="row">
+                  <div>
+                    <div style="font-size:11px; color:var(--muted); font-family:monospace;">${p.path}</div>
+                    <strong style="font-size:15px;">${p.title}</strong>
+                  </div>
+                  <span class="pill PENDING">PENDING</span>
+                </div>
+
+                ${buildHeartbeatBar([])}
+
+                <div class="stat-table">
+                  <div><span>HTTP</span><strong style="color:var(--muted)">—</strong></div>
+                  <div><span>Visual Diff</span><strong style="color:var(--muted)">—</strong></div>
+                  <div><span>HTML / JS</span><strong style="color:var(--muted)">—</strong></div>
+                  <div><span>Uptime</span><strong style="color:var(--muted)">—</strong></div>
+                </div>
+
+                <div class="asset-strip">
+                  <span>IP: —</span>
+                  <span>JS:— | IFRAME:— | FORM:— | A:—</span>
+                </div>
+
+                ${buildSparkline([])}
+
+                <div class="card-footer">
+                  <button class="init" onclick="triggerScan({ slug: '${safeSlug}', recapture: true })">Capture Initial Baseline</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const isDiffDefault = p.status === 'ALERT' && p.visual_diff_pct > p.threshold_pct;
+        const defaultImg = isDiffDefault ? p.images.diff : p.images.current;
+        const manifestUrl = p.manifests ? p.manifests.current : `/data/current/${p.slug}.manifest.txt`;
+        const ac = p.asset_counts || { scripts: 0, iframes: 0, forms: 0, links: 0 };
+
+        return `
+          <div class="page-card ${p.status}">
+            <div class="viewport">
+              <img id="img-${idx}" class="thumb" src="${defaultImg}?t=${ts}" onclick="window.open(this.src)" />
+              <div id="manifest-${idx}" class="manifest-pane">Loading manifest...</div>
+            </div>
+            <div class="p-body">
+              <div class="row">
+                <div>
+                  <div style="font-size:11px; color:var(--muted); font-family:monospace;">${p.path} • ${p.html_kb || 0} KB</div>
+                  <strong style="font-size:15px;">${p.title}</strong>
+                </div>
+                <div style="display:flex; gap:5px; align-items:center;">
+                  <span class="pill INFO">${p.latency_ms || 0}ms</span>
+                  <span class="pill ${p.status}">${p.status}</span>
+                </div>
+              </div>
+
+              ${buildHeartbeatBar(p.history || [])}
+
+              <div class="tabs" id="tabs-${idx}">
+                <button class="${!isDiffDefault ? 'active' : ''}" onclick="showImage(${idx}, '${p.images.current}', this)">Current</button>
+                <button onclick="showImage(${idx}, '${p.images.baseline}', this)">Baseline</button>
+                <button class="${isDiffDefault ? 'active' : ''}" onclick="showImage(${idx}, '${p.images.diff}', this)">Visual Diff</button>
+                <button onclick="showManifest(${idx}, '${manifestUrl}', this)">Manifest</button>
+              </div>
+
+              <div class="stat-table">
+                <div><span>HTTP</span><strong>${p.http_status || 'ERR'}</strong></div>
+                <div><span>Visual Diff</span><strong>${p.visual_diff_pct}%</strong></div>
+                <div><span>HTML / JS</span><strong style="color:${p.code_intact ? 'var(--ok)' : 'var(--alert)'}">${p.code_intact ? 'Intact' : 'Modified'}</strong></div>
+                <div><span>Uptime</span><strong>${p.uptime_pct ?? 100}%</strong></div>
+              </div>
+
+              <div class="asset-strip">
+                <span>IP: ${p.resolved_ip || 'N/A'}</span>
+                <span>JS:${ac.scripts} | IFRAME:${ac.iframes} | FORM:${ac.forms} | A:${ac.links}</span>
+              </div>
+
+              ${buildSparkline(p.history || [])}
+
+              ${p.code_diff_preview ? `<pre class="diff-box">${p.code_diff_preview.replace(/</g, '&lt;')}</pre>` : ''}
+
+              <div class="card-footer">
+                <button onclick="triggerScan({ slug: '${safeSlug}' })">Re-check</button>
+                <button class="warn" onclick="resetBaseline({ slug: '${safeSlug}' }, '${safeTitle}')">Set as Baseline</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      app.innerHTML = `<div class="page-grid">${cards}</div>`;
+    }
+
+    function setActiveTab(idx, btn) {
+      document.querySelectorAll(`#tabs-${idx} button`).forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+    function showImage(idx, src, btn) {
+      setActiveTab(idx, btn);
+      document.getElementById(`manifest-${idx}`).style.display = 'none';
+      const img = document.getElementById(`img-${idx}`);
+      img.style.display = 'block';
+      img.src = `${src}?t=${Date.now()}`;
+    }
+    async function showManifest(idx, url, btn) {
+      setActiveTab(idx, btn);
+      document.getElementById(`img-${idx}`).style.display = 'none';
+      const pane = document.getElementById(`manifest-${idx}`);
+      pane.style.display = 'block';
+      pane.textContent = 'Loading manifest...';
+      const res = await fetch(`${url}?t=${Date.now()}`);
+      pane.textContent = res.ok ? await res.text() : 'Manifest not generated yet.';
+    }
+
+    async function loadStatus() {
+      const res = await fetch('/api/status');
+      render(await res.json());
+    }
+    async function triggerScan(payload) {
+      showBanner(payload.recapture
+        ? 'Capturing initial baseline snapshots and DOM manifests...'
+        : 'Running headless capture, DNS/TLS telemetry, and DOM integrity checks...');
+      try {
+        const res = await fetch('/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        render((await res.json()).state);
+      } finally { hideBanner(); }
+    }
+    async function resetBaseline(payload, label) {
+      if (!confirm(`Promote current snapshot, IP, and HTML manifest of "${label}" as approved baseline?`)) return;
+      showBanner(`Updating baseline for ${label}...`);
+      try {
+        const res = await fetch('/api/baseline/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        render((await res.json()).state);
+      } finally { hideBanner(); }
+    }
+
+    loadStatus();
+    setInterval(loadStatus, 60000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Live configuration & credentials
+config/targets.json
+
+# Runtime captures, baselines, diffs, lockfiles, and state
+data/
+*.lock
+
+# Python environments & cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs & OS metadata
+*.log
+.DS_Store
+
+# Backup files
+config/targets.json.*
+web/*.html.*

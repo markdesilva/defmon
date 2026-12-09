@@ -1,0 +1,54 @@
+{
+  "visual_diff_threshold_pct": 0.5,
+  "concurrency": 5,
+  "global_ignore_manifest_patterns": [
+    "^\\[SCRIPT-EXT\\].*src=/_Incapsula_Resource"
+  ],
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8443,
+    "ssl_enabled": true,
+    "ssl_certfile": "/etc/letsencrypt/live/monitor.yourdomain.com/fullchain.pem",
+    "ssl_keyfile": "/etc/letsencrypt/live/monitor.yourdomain.com/privkey.pem",
+    "auth_enabled": false
+  },
+  "alerts": {
+    "dashboard_url": "https://monitor.yourdomain.com:8443",
+    "telegram": {
+      "enabled": false,
+      "bot_token": "YOUR_TELEGRAM_BOT_TOKEN",
+      "chat_id": "YOUR_TELEGRAM_CHAT_ID"
+    },
+    "email": {
+      "enabled": false,
+      "smtp_host": "localhost",
+      "smtp_port": 25,
+      "smtp_user": "",
+      "smtp_password": "",
+      "use_tls": false,
+      "from_addr": "Defacement Monitor <monitor@yourdomain.com>",
+      "to_addrs": [
+        "secops@yourdomain.com"
+      ]
+    }
+  },
+  "sites": [
+    {
+      "site_id": "Corporate Portal",
+      "base_url": "https://www.example.com",
+      "ignore_selectors": [
+        ".cookie-banner",
+        "#live-chat",
+        "[data-timestamp]"
+      ],
+      "ignore_manifest_patterns": [
+        "^\\[LINK-REL\\]\\s+rel=https://api\\.w\\.org/",
+        "^\\[LINK-REL\\]\\s+rel=alternate\\s+href=.*/wp-json/"
+      ],
+      "pages": [
+        { "path": "/", "title": "Home" },
+        { "path": "/about-us", "title": "About Us" }
+      ]
+    }
+  ]
+}
