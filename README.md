@@ -101,7 +101,8 @@ Edit `/opt/defacement-monitor/config/targets.json` to configure HTTPS/SSL, monit
     "^\\[SCRIPT-INL\\]\\s+type=application/json\\s+sha256=[0-9a-f]+\\s+\\|\\s+\\{\"baseUrl\":\"https://s\\.w\\.org/images/core/emoji/",
     "^\\[SCRIPT-INL\\]\\s+type=module\\s+sha256=[0-9a-f]+\\s+\\|\\s+/\\*! This file is auto-generated \\*/ var e=\"script#wp-emoji-settings\"",
     "^\\[SCRIPT-INL\\]\\s+type=speculationrules\\s+sha256=[0-9a-f]+\\s+\\|\\s+\\{\"prefetch\":\\[\\{\"source\":\"document\"",
-    "^\\[META\\]\\s+name=generator\\s+content=\"WordPress"
+    "^\\[META\\]\\s+name=generator\\s+content=\"WordPress",
+    "^\\[LINK-REL\\]\\s+rel=prefetch\\s+href=https://siteassets\\.parastorage\\.com/pages/pages/thunderbolt\\?"
   ],
   "server": {
     "host": "0.0.0.0",
@@ -149,6 +150,69 @@ Edit `/opt/defacement-monitor/config/targets.json` to configure HTTPS/SSL, monit
   ]
 }
 ```
+
+### Monitoring Authenticated Sites (HTML Form Login & HTTP Basic Auth)
+
+You can monitor pages behind a login wall by adding an optional `"auth"` block inside any site object in `config/targets.json` (sites without `"auth"` continue running unauthenticated as normal).
+
+#### Option A: HTML Form Login (`"type": "form"` — default)
+Authenticates once per scan run using headless Chromium, keeps `storage_state` **strictly in RAM** (never written to disk), and immediately invalidates the server-side session via `logout_url` in a `finally:` block once all pages for that site are checked:
+
+```json
+    {
+      "site_id": "Internal Portal",
+      "base_url": "https://portal.example.com",
+      "auth": {
+        "login_url": "https://portal.example.com/login.php",
+        "username_selector": "input[name='userid']",
+        "password_selector": "input[name='userpass']",
+        "submit_selector": "input[name='button']",
+        "username": "monitor_svc",
+        "password": "YourServiceAccountPassword",
+        "post_login_selector": ".dashboard-nav",
+        "logout_url": "https://portal.example.com/logout.php"
+      },
+      "ignore_selectors": [
+        ".session-timer"
+      ],
+      "ignore_manifest_patterns": [],
+      "pages": [
+        { "path": "/dashboard", "title": "Dashboard" }
+      ]
+    }
+```
+
+* `submit_selector` *(optional)*: If omitted, Playwright presses `Enter` inside the password field.
+* `post_login_selector` *(optional)*: CSS selector visible only after a successful login (useful for SPAs or verifying login succeeded before capturing pages).
+* `logout_url` / `logout_selector` *(optional)*: Endpoint or button clicked immediately after scanning to terminate the session server-side.
+
+#### Option B: HTTP Basic Authentication (`"type": "basic"`)
+Passes credentials natively via Playwright `http_credentials` on every request for that site and destroys the browser context upon completion:
+
+```json
+    {
+      "site_id": "Staging Server",
+      "base_url": "https://staging.example.com",
+      "auth": {
+        "type": "basic",
+        "username": "monitor_svc",
+        "password": "YourBasicAuthPassword"
+      },
+      "ignore_selectors": [],
+      "ignore_manifest_patterns": [],
+      "pages": [
+        { "path": "/", "title": "Home" }
+      ]
+    }
+```
+
+#### Security Best Practices for Authenticated Sites
+* **Restrict `targets.json` permissions:** Ensure only the service user can read stored credentials:
+  ```bash
+  chmod 600 /opt/defacement-monitor/config/targets.json
+  ```
+* **Use a dedicated read-only service account:** Never monitor with an administrative account.
+* **Re-capture baselines after configuring `"auth"`:** Run `.venv/bin/python cli.py check --site "<SITE_ID>" --init-baseline` so the authenticated page replaces any pre-login baseline capture.
 
 ### Validate JSON Syntax
 
@@ -203,12 +267,12 @@ Modern websites sit behind reverse proxies, CDNs, and Web Application Firewalls 
      "^\\[LINK-REL\\]\\s+rel=alternate\\s+href=.*/wp-json/"
      ```
 * **Security Best Practice:** Keep regexes tightly scoped to the exact manifest tag prefix and path (e.g., `^\[SCRIPT-EXT\].*src=/_Incapsula_Resource`) rather than broad wildcards so unauthorized external scripts and `[NET-ORIGIN]` anomalies are never masked.
+* **What is already filtered:** Common Wordpress, Incapsula, Cloudflare and WIX injections are already filtered in the `global_ignore_manifest_patterns`, you can append more depending on your sites or restrict filters to individual sites by adding to `ignore_manifest_patterns`.
 * **Applying Changes:** Whenever you add or edit `global_ignore_manifest_patterns` or `ignore_manifest_patterns`, restart the web service and re-capture baselines so existing baseline manifests strip the ignored lines:
   ```bash
   sudo systemctl restart defacement-web.service
   .venv/bin/python cli.py reset-baseline --all --recapture
   ```
-
 ---
 
 ## 5. Dashboard Password Protection & Starting the Server
@@ -366,9 +430,9 @@ Changes take effect immediately on the next HTTP/HTTPS request without needing t
 
 ## 8. Alerting & Deduplication Behavior
 
-* In-Run Verification (retry_attempts & retry_delay_sec): Clean pages pass on the first check with zero extra delay. If a page fails on its initial attempt (visual diff > threshold, modified HTML/JS manifest, HTTP error, or DNS IP change), the monitor automatically re-verifies that page up to retry_attempts times (default: 3) with a retry_delay_sec pause (default: 10 seconds) between attempts within the same scan run. If a transient CDN/WAF glitch recovers on a retry, the page is marked OK and no alert is sent.
-* Alert Dispatch & Deduplication: Only if a page fails all configured retry attempts in a run does its status transition to ALERT, sending 1 Telegram message and 1 Email (with visual diff PNGs attached) for that site.
-* Post-Alert Muting: Further notifications for flagged pages are suppressed ("alert_sent": true) across subsequent scans until you approve or re-initialize the baseline via the Web Dashboard or CLI.
+* **In-Run Verification (retry_attempts & retry_delay_sec):** Clean pages pass on the first check with zero extra delay. If a page fails on its initial attempt (visual diff > threshold, modified HTML/JS manifest, HTTP error, or DNS IP change), the monitor automatically re-verifies that page up to retry_attempts times (default: 3) with a retry_delay_sec pause (default: 10 seconds) between attempts within the same scan run. If a transient CDN/WAF glitch recovers on a retry, the page is marked OK and no alert is sent.
+* **Alert Dispatch & Deduplication:** Only if a page fails all configured retry attempts in a run does its status transition to ALERT, sending 1 Telegram message and 1 Email (with visual diff PNGs attached) for that site.
+* **Post-Alert Muting:** Further notifications for flagged pages are suppressed ("alert_sent": true) across subsequent scans until you approve or re-initialize the baseline via the Web Dashboard or CLI.
 
 ---
 
