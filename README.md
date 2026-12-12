@@ -541,6 +541,100 @@ tail -f /var/log/defacement-monitor.log
 
 ---
 
-## 10. License
+## 10. Running Behind a Reverse Proxy (Apache & Nginx)
+
+If you already run Apache or Nginx on port `443` with TLS enabled, you can serve the dashboard under a subpath (such as `https://monitor.yourdomain.com/defmon/`) and let the reverse proxy terminate SSL.
+
+### Step 1: Configure `config/targets.json` for Local Loopback HTTP
+
+Bind Uvicorn strictly to `127.0.0.1` with `"ssl_enabled": false` so port `8443` is not exposed directly to the network, and update `"dashboard_url"` so Telegram and Email links point to the proxied URL:
+
+```json
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8443,
+    "ssl_enabled": false,
+    "auth_enabled": true,
+    "auth_username": "admin",
+    "auth_salt": "...",
+    "auth_password_hash": "..."
+  },
+  "alerts": {
+    "dashboard_url": "[https://monitor.yourdomain.com/defmon](https://monitor.yourdomain.com/defmon)",
+```
+
+Restart the backend service after saving `config/targets.json`:
+```bash
+sudo systemctl restart defacement-web.service
+```
+
+> **Notes:**
+> * `web/index.html` uses relative paths (`api/...` and `data/...`), so mounting under `/defmon/` works automatically without modifying `server.py`.
+> * FastAPI's HTTP Basic Auth (`cli.py set-password`) continues working transparently through the reverse proxy.
+> * Increase the upstream proxy read timeout to at least `300s` so long multi-site Playwright scans do not trigger a `504 Gateway Timeout`.
+
+### Step 2A: Apache VirtualHost Configuration
+
+Enable the required Apache modules:
+```bash
+sudo a2enmod proxy proxy_http headers rewrite
+```
+
+Add the following inside your existing `<VirtualHost *:443>` block (`ProxyTimeout` must sit at `<VirtualHost>` level, outside `<Location>`):
+
+```apache
+    # Normalize /defmon -> /defmon/ so relative URLs resolve inside /defmon/
+    RewriteEngine On
+    RewriteRule ^/defmon$ /defmon/ [R=301,L]
+
+    ProxyPreserveHost On
+    ProxyTimeout 300
+
+    <Location /defmon/>
+        ProxyPass [http://127.0.0.1:8443/](http://127.0.0.1:8443/)
+        ProxyPassReverse [http://127.0.0.1:8443/](http://127.0.0.1:8443/)
+        RequestHeader set X-Forwarded-Proto "https"
+        RequestHeader set X-Forwarded-Prefix "/defmon"
+        Header set Cache-Control "no-store, no-cache, must-revalidate"
+    </Location>
+```
+
+Test and reload Apache:
+```bash
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+
+### Step 2B: Nginx Server Block Configuration
+
+Add the following `location` blocks inside your existing `server { listen 443 ssl; ... }` block (note the trailing slash on `proxy_pass http://127.0.0.1:8443/;` so Nginx strips `/defmon/` when forwarding upstream):
+
+```nginx
+    location = /defmon {
+        return 301 /defmon/;
+    }
+
+    location /defmon/ {
+        proxy_pass [http://127.0.0.1:8443/](http://127.0.0.1:8443/);
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Prefix /defmon;
+        proxy_read_timeout 300s;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+    }
+```
+
+Test and reload Nginx:
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+---
+
+## 11. License
 
 This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
