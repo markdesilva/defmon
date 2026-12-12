@@ -259,8 +259,13 @@
         const hasPartialPending = activePages.length > 0 && activePages.length < sitePages.length;
         const status = alerts.length ? 'ALERT' : isAllPending ? 'PENDING' : 'OK';
 
+        //const first = sitePages[0];
+        //const baseUrl = new URL(first.url).origin;
+
         const first = sitePages[0];
-        const baseUrl = new URL(first.url).origin;
+        const baseUrl = first.url.endsWith(first.path)
+          ? first.url.slice(0, -first.path.length)
+          : new URL(first.url).origin;
 
         if (isAllPending) {
           // Uninitialized Site Card: clean layout with zero stats and primary Init button
