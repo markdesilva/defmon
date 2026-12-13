@@ -2,7 +2,7 @@
 
 > **Credits**
 > * **Initial code:** <a href="https://github.com/eiiidolon">Hayden De Silva</a> (8 Dec 2026)
-> * **Modified:** <a href="mailto:markdesilva@gmail.com">Mark De Silva</a> & Google Gemini (9 Dec 2026)
+> * **Modified:** <a href="https://github.com/markdesilva">Mark De Silva</a> & Google Gemini (9 Dec 2026)
 > * **UI, alerts, and logging:** Google Gemini
 
 An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. 
