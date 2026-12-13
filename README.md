@@ -1,7 +1,7 @@
 # Website Defacement & HTML Integrity Monitor
 
 > **Credits**
-> * **Initial code:** <a href="[https://github.com/eiiidolon]">Hayden De Silva</a> (8 Dec 2026)
+> * **Initial code:** <a href="https://github.com/eiiidolon">Hayden De Silva</a> (8 Dec 2026)
 > * **Modified:** <a href="mailto:markdesilva@gmail.com">Mark De Silva</a> & Google Gemini (9 Dec 2026)
 > * **UI, alerts, and logging:** Google Gemini
 
