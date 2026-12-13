@@ -678,6 +678,12 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ---
 
-## 11. License
+## 11. Disclaimer
+
+As with all defacement monitor software, there **will** be false positives. We try to minimize this by allowing the users to use the diff sections from the dashboard/alert emails to generate json ignore patterns which the user can add to the ignore manifests either globally or for a particular site.
+
+---
+
+## 12. License
 
 This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
