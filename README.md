@@ -1,8 +1,8 @@
 # Website Defacement & HTML Integrity Monitor
 
 > **Credits**
-> * **Initial code:** Hayden De Silva(mailto:haydendesilva@gmail.com) (8 Dec 2026)
-> * **Modified:** Mark De Silva(markdesilva@gmail.com) & Google Gemini (9 Dec 2026)
+> * **Initial code:** <a href="mailto:haydendesilva@gmail.com">Hayden De Silva</a> (8 Dec 2026)
+> * **Modified:** <a href="mailto:markdesilva@gmail.com">Mark De Silva</a> & Google Gemini (9 Dec 2026)
 > * **UI, alerts, and logging:** Google Gemini
 
 An automated, self-hosted website defacement, uptime, and DOM integrity monitoring system built for Linux. 
