@@ -273,6 +273,59 @@ Modern websites sit behind reverse proxies, CDNs, and Web Application Firewalls 
   sudo systemctl restart defacement-web.service
   .venv/bin/python cli.py reset-baseline --all --recapture
   ```
+  
+### C. Generating Ignore Regexes Automatically from Diff Captures (`generate_ignores.py`)
+
+Instead of writing regular expressions manually when a benign CMS or plugin update triggers a manifest diff, you can paste one or more unified diff snippets from the dashboard (or alert emails) into a text file and run `generate_ignores.py`.
+
+#### 1. Prepare a Diff Input File (`diffs.txt`)
+Copy the diff lines (`+` / `-` lines) from the dashboard's diff box into a text file. If you are combining multiple diff captures from different pages or sites, separate each block with `===NEXT_DIFF===`:
+
+```text
+@@ -77,5 +77,4 @@
+ [SCRIPT-INL]  type=text/html sha256=bb16c90e90711ac0 | <div class="mapp-title">{{{poi.name}}}</div>
++[SCRIPT-INL]  type=text/html sha256=cb044f3f0c0e602f | <div class='mapp-title'>{{#poi.url}}<a href='{{{poi.url}}}' ...
+-[SCRIPT-INL]  type=text/html sha256=e55a7e2e04133787 | <div class='mapp-title'><a href='{{{poi.url}}}' target='_bla...
+-[SCRIPT-INL]  type=text/javascript sha256=378d25223147baea | var mappl10n = {"delete_prompt":"...
++[SCRIPT-INL]  type=text/javascript sha256=e216765f2f8d35b3 | var mappl10n = {"delete_prompt":"...
+===NEXT_DIFF===
+@@ -12,1 +12,2 @@
++[SCRIPT-EXT]  src=[https://example.com/widget.js?ver=1.2.4](https://example.com/widget.js?ver=1.2.4)
+```
+
+#### 2. Preview Generated Regexes (Dry Run)
+Run the script without `--write` to inspect and verify the generated patterns before modifying `config/targets.json`:
+
+```bash
+cd /opt/defacement-monitor
+python3 generate_ignores.py diffs.txt
+```
+
+Example output:
+```json
+[
+  "^\\[SCRIPT-INL\\]\\s+type=text/html\\s+sha256=[0-9a-f]+\\s+\\|\\s+<div class=['\"]mapp-title['\"]>",
+  "^\\[SCRIPT-INL\\]\\s+type=text/javascript\\s+sha256=[0-9a-f]+\\s+\\|\\s+var mappl10n =",
+  "^\\[SCRIPT-EXT\\]\\s+src=https://example\\.com/widget\\.js\\?"
+]
+```
+
+#### 3. Inject into `config/targets.json` & Refresh Baselines
+Once verified, pass `--write` to deduplicate and append the patterns directly into `config/targets.json`, then restart the web service and re-capture baselines:
+
+```bash
+# Add to a single site's ignore_manifest_patterns:
+python3 generate_ignores.py diffs.txt --site "Corporate Portal" --write
+
+# Or add to global_ignore_manifest_patterns across all sites (omit --site):
+python3 generate_ignores.py diffs.txt --write
+
+# Validate JSON, restart the dashboard service, and re-capture baseline:
+.venv/bin/python -m json.tool config/targets.json > /dev/null && echo "Config valid"
+sudo systemctl restart defacement-web.service
+.venv/bin/python cli.py reset-baseline --site "Corporate Portal" --recapture
+```
+```
 ---
 
 ## 5. Dashboard Password Protection & Starting the Server
