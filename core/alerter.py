@@ -1,5 +1,6 @@
 import json
 import smtplib
+import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
