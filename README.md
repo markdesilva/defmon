@@ -105,7 +105,7 @@ Edit `/opt/defacement-monitor/config/targets.json` to configure HTTPS/SSL, monit
     "^\\[LINK-REL\\]\\s+rel=prefetch\\s+href=https://siteassets\\.parastorage\\.com/pages/pages/thunderbolt\\?"
   ],
   "server": {
-    "host": "0.0.0.0",
+    "host": "127.0.0.1",
     "port": 8443,
     "ssl_enabled": true,
     "ssl_certfile": "/etc/letsencrypt/live/[monitor.yourdomain.com/fullchain.pem](https://monitor.yourdomain.com/fullchain.pem)",
