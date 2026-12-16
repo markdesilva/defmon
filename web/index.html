@@ -45,7 +45,7 @@
 
     /* Uptime Kuma Heartbeat Pills */
     .hb-bar { display: flex; align-items: center; gap: 3px; height: 18px; }
-    .hb-tick { flex: 1; height: 100%; border-radius: 2px; background: #1e293b; min-width: 4px; max-width: 8px; transition: transform 0.1s; }
+    .hb-tick { flex: 1 1 0; min-width: 0; height: 100%; border-radius: 2px; background: #1e293b; max-width: 8px; transition: transform 0.1s; }
     .hb-tick:hover { transform: scaleY(1.25); }
     .hb-tick.OK { background: var(--ok); }
     .hb-tick.ALERT { background: var(--alert); }
@@ -63,7 +63,17 @@
 
     /* LEVEL 1: Dense Site Overview Cards */
     .site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(540px, 1fr)); gap: 14px; }
-    @media (max-width: 600px) { .site-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) {
+      body { padding: 10px 12px; }
+      .kpi-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .site-grid, .page-grid { grid-template-columns: minmax(0, 1fr); }
+      .site-card, .page-card { min-width: 0; }
+      .site-top { grid-template-columns: minmax(0, 1fr); }
+      .site-thumb { width: 100%; height: 150px; }
+      .site-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hb-bar { gap: 2px; }
+      .row { flex-wrap: wrap; }
+    }
 
     .site-card {
       background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--ok);
@@ -132,6 +142,10 @@
 
     function escAttr(str) {
       return String(str).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    }
+
+    function assetUrl(p) {
+      return String(p || '').replace(/^\/+/, '');
     }
 
     function getSelectedSite() {
@@ -259,9 +273,6 @@
         const hasPartialPending = activePages.length > 0 && activePages.length < sitePages.length;
         const status = alerts.length ? 'ALERT' : isAllPending ? 'PENDING' : 'OK';
 
-        //const first = sitePages[0];
-        //const baseUrl = new URL(first.url).origin;
-
         const first = sitePages[0];
         const baseUrl = first.url.endsWith(first.path)
           ? first.url.slice(0, -first.path.length)
@@ -337,8 +348,8 @@
         }
 
         const previewPage = alerts[0] || sample;
-        const previewImg = (status === 'ALERT' && previewPage.visual_diff_pct > previewPage.threshold_pct)
-          ? previewPage.images.diff : previewPage.images.current;
+        const previewImg = assetUrl((status === 'ALERT' && previewPage.visual_diff_pct > previewPage.threshold_pct)
+          ? previewPage.images.diff : previewPage.images.current);
 
         html += `
           <div class="site-card ${status}" onclick="navigateSite('${safeSiteId}')">
@@ -455,8 +466,8 @@
         }
 
         const isDiffDefault = p.status === 'ALERT' && p.visual_diff_pct > p.threshold_pct;
-        const defaultImg = isDiffDefault ? p.images.diff : p.images.current;
-        const manifestUrl = p.manifests ? p.manifests.current : `/data/current/${p.slug}.manifest.txt`;
+        const defaultImg = assetUrl(isDiffDefault ? p.images.diff : p.images.current);
+        const manifestUrl = assetUrl(p.manifests ? p.manifests.current : `data/current/${p.slug}.manifest.txt`);
         const ac = p.asset_counts || { scripts: 0, iframes: 0, forms: 0, links: 0 };
 
         return `
@@ -480,9 +491,9 @@
               ${buildHeartbeatBar(p.history || [])}
 
               <div class="tabs" id="tabs-${idx}">
-                <button class="${!isDiffDefault ? 'active' : ''}" onclick="showImage(${idx}, '${p.images.current}', this)">Current</button>
-                <button onclick="showImage(${idx}, '${p.images.baseline}', this)">Baseline</button>
-                <button class="${isDiffDefault ? 'active' : ''}" onclick="showImage(${idx}, '${p.images.diff}', this)">Visual Diff</button>
+                <button class="${!isDiffDefault ? 'active' : ''}" onclick="showImage(${idx}, '${assetUrl(p.images.current)}', this)">Current</button>
+                <button onclick="showImage(${idx}, '${assetUrl(p.images.baseline)}', this)">Baseline</button>
+                <button class="${isDiffDefault ? 'active' : ''}" onclick="showImage(${idx}, '${assetUrl(p.images.diff)}', this)">Visual Diff</button>
                 <button onclick="showManifest(${idx}, '${manifestUrl}', this)">Manifest</button>
               </div>
 
@@ -523,7 +534,7 @@
       document.getElementById(`manifest-${idx}`).style.display = 'none';
       const img = document.getElementById(`img-${idx}`);
       img.style.display = 'block';
-      img.src = `${src}?t=${Date.now()}`;
+      img.src = `${assetUrl(src)}?t=${Date.now()}`;
     }
     async function showManifest(idx, url, btn) {
       setActiveTab(idx, btn);
@@ -531,12 +542,12 @@
       const pane = document.getElementById(`manifest-${idx}`);
       pane.style.display = 'block';
       pane.textContent = 'Loading manifest...';
-      const res = await fetch(`${url}?t=${Date.now()}`);
+      const res = await fetch(`${assetUrl(url)}?t=${Date.now()}`);
       pane.textContent = res.ok ? await res.text() : 'Manifest not generated yet.';
     }
 
     async function loadStatus() {
-      const res = await fetch('/api/status');
+      const res = await fetch('api/status');
       render(await res.json());
     }
     async function triggerScan(payload) {
@@ -544,7 +555,7 @@
         ? 'Capturing initial baseline snapshots and DOM manifests...'
         : 'Running headless capture, DNS/TLS telemetry, and DOM integrity checks...');
       try {
-        const res = await fetch('/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const res = await fetch('api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         render((await res.json()).state);
       } finally { hideBanner(); }
     }
@@ -552,7 +563,7 @@
       if (!confirm(`Promote current snapshot, IP, and HTML manifest of "${label}" as approved baseline?`)) return;
       showBanner(`Updating baseline for ${label}...`);
       try {
-        const res = await fetch('/api/baseline/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const res = await fetch('api/baseline/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         render((await res.json()).state);
       } finally { hideBanner(); }
     }
