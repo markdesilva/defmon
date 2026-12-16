@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# Use this script to reset the alerts sent after a false positive.
+# where the system recovers itself automatically without user intervention.
+# Eg: a red pill event is riggered, but after while it subsequently goes back to green pill on its own.
+
+
+cd /opt/defacement-monitor
+.venv/bin/python -c '
+import json
+from pathlib import Path
+p = Path("data/status.json")
+data = json.loads(p.read_text(encoding="utf-8"))
+for page in data.get("pages", []):
+    page["alert_sent"] = False
+p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+print("Re-armed all pages.")
+'
